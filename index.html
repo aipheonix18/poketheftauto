@@ -3,253 +3,238 @@
 <html>
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pokémon Theft Auto</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pokémon Theft Auto - Realistic Edition</title>
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
 <style>
-html,body {
-  width:100%;height:100%;margin:0;overflow:hidden;
-  background:#111;font-family:Arial;
-}
-#game {width:100%;height:100%;touch-action:none;}
-#hud {
-  position:absolute;top:15px;left:15px;color:white;
-  background:#111c;padding:14px;border-radius:12px;
-  line-height:1.6;pointer-events:none;
-}
-#help {
-  position:absolute;bottom:15px;left:15px;color:white;
-  background:#111c;padding:12px;border-radius:10px;
-}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:Arial}
+#game{width:100%;height:100%;touch-action:none;display:block}
+#hud{position:absolute;top:15px;left:15px;color:white;background:#101923dd;padding:15px;border-radius:12px;line-height:1.6}
+#help{position:absolute;bottom:15px;left:15px;color:white;background:#101923dd;padding:12px;border-radius:10px;font-size:13px}
+#title{font-weight:bold;color:#ffcf40;font-size:17px}
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
 <div id="hud">
-  <b>POKÉMON THEFT AUTO</b><br>
-  Open World Prototype<br>
-  Player: Explorer<br>
-  Creatures discovered: 0
+ <div id="title">POKÉMON THEFT AUTO</div>
+ REALISTIC CITY EDITION<br>
+ <span id="status">Explore the city</span><br>
+ Creatures: 0
 </div>
-<div id="help">
-  Move: W A S D or arrow keys<br>
-  Look around: Drag mouse<br>
-  Explore the city!
-</div>
+<div id="help">WASD / Arrow keys: Move<br>Mouse: Look around<br>Explore your city!</div>
 
 <script>
-const canvas = document.getElementById("game");
-const engine = new BABYLON.Engine(canvas,true);
+const canvas=document.getElementById("game");
+const engine=new BABYLON.Engine(canvas,true,{antialias:true});
+const createScene=()=>{
+ const scene=new BABYLON.Scene(engine);
+ scene.clearColor=new BABYLON.Color4(0.55,0.72,0.85,1);
+ scene.collisionsEnabled=true;
 
-const createScene = function() {
- const scene = new BABYLON.Scene(engine);
- scene.clearColor = new BABYLON.Color3(0.55,0.75,0.92);
- scene.collisionsEnabled = true;
+ // Lighting and atmosphere
+ const hemi=new BABYLON.HemisphericLight("sky",new BABYLON.Vector3(0,1,0),scene);
+ hemi.intensity=0.85;
+ hemi.groundColor=new BABYLON.Color3(0.25,0.25,0.3);
 
- const light = new BABYLON.HemisphericLight(
-   "sun",new BABYLON.Vector3(0,1,0),scene
- );
- light.intensity=0.9;
+ const sun=new BABYLON.DirectionalLight("sun",new BABYLON.Vector3(-0.6,-1,0.4),scene);
+ sun.position=new BABYLON.Vector3(40,80,-40);
+ sun.intensity=1.1;
 
- const sun = new BABYLON.DirectionalLight(
-   "sunlight",new BABYLON.Vector3(-1,-2,1),scene
- );
- sun.intensity=0.6;
+ scene.fogMode=BABYLON.Scene.FOGMODE_EXP2;
+ scene.fogDensity=0.002;
+ scene.fogColor=new BABYLON.Color3(0.55,0.72,0.85);
 
- // Materials
- function material(name,color) {
-   const m=new BABYLON.StandardMaterial(name,scene);
-   m.diffuseColor=color;
-   return m;
+ // Shadows
+ const shadows=new BABYLON.ShadowGenerator(1024,sun);
+ shadows.useBlurExponentialShadowMap=true;
+ shadows.blurKernel=16;
+
+ function mat(name,color,rough=0.8){
+  const m=new BABYLON.PBRMaterial(name,scene);
+  m.albedoColor=color;
+  m.roughness=rough;
+  return m;
  }
-
- const grass=material("grass",new BABYLON.Color3(0.22,0.43,0.2));
- const roadMat=material("road",new BABYLON.Color3(0.13,0.14,0.16));
- const white=material("white",new BABYLON.Color3(0.9,0.9,0.85));
- const playerMat=material("player",new BABYLON.Color3(0.08,0.25,0.95));
- const red=material("red",new BABYLON.Color3(0.85,0.08,0.04));
- const green=material("green",new BABYLON.Color3(0.08,0.35,0.12));
+ const grass=mat("grass",new BABYLON.Color3(0.16,0.28,0.12));
+ const asphalt=mat("asphalt",new BABYLON.Color3(0.105,0.115,0.13));
+ const concrete=mat("concrete",new BABYLON.Color3(0.42,0.43,0.42));
+ const white=mat("road lines",new BABYLON.Color3(0.9,0.88,0.76));
+ const glass=mat("glass",new BABYLON.Color3(0.12,0.3,0.4),0.18);
+ const green=mat("leaves",new BABYLON.Color3(0.055,0.2,0.075));
+ const bark=mat("bark",new BABYLON.Color3(0.2,0.1,0.055));
+ const rubber=mat("rubber",new BABYLON.Color3(0.025,0.025,0.03));
 
  // Ground
- const ground=BABYLON.MeshBuilder.CreateGround(
-   "ground",{width:180,height:180},scene
- );
+ const ground=BABYLON.MeshBuilder.CreateGround("ground",{width:240,height:240},scene);
  ground.material=grass;
- ground.checkCollisions=true;
+ ground.receiveShadows=true;
 
- // Roads
- function road(x,z,w,d) {
-   const r=BABYLON.MeshBuilder.CreateBox(
-     "road",{width:w,height:0.12,depth:d},scene
-   );
-   r.position.set(x,0.06,z);
-   r.material=roadMat;
+ function box(name,w,h,d,x,y,z,material){
+  const m=BABYLON.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);
+  m.position.set(x,y,z);
+  m.material=material;
+  return m;
  }
- road(0,0,180,12);
- road(0,0,12,180);
- road(0,35,180,10);
- road(35,0,10,180);
+
+ // Main asphalt roads
+ box("main road",240,0.12,15,0,0.07,0,asphalt);
+ box("cross road",15,0.12,240,0,0.07,0,asphalt);
+ box("second road",240,0.12,12,0,0.07,48,asphalt);
+ box("second cross road",12,0.12,240,48,0.07,0,asphalt);
+
+ // Sidewalks
+ for(let side of [-1,1]){
+  box("sidewalk",240,0.35,3,0,0.18,side*9,concrete);
+  box("sidewalk",3,0.35,240,side*9,0.18,0,concrete);
+  box("sidewalk",240,0.35,3,0,0.18,48+side*7.5,concrete);
+  box("sidewalk",3,0.35,240,48+side*7.5,0.18,0,concrete);
+ }
 
  // Road markings
- for(let i=-80;i<=80;i+=12) {
-   const line=BABYLON.MeshBuilder.CreateBox(
-     "line",{width:5,height:0.03,depth:0.25},scene
-   );
-   line.position.set(i,0.13,0);
-   line.material=white;
+ for(let i=-110;i<110;i+=12){
+  box("lane mark",5,0.025,0.22,i,0.15,0,white);
+  box("lane mark",0.22,0.025,5,0,0.15,i,white);
  }
 
- // Buildings
- const buildingColors=[
-   new BABYLON.Color3(0.55,0.58,0.65),
-   new BABYLON.Color3(0.72,0.57,0.4),
-   new BABYLON.Color3(0.45,0.5,0.6),
-   new BABYLON.Color3(0.65,0.67,0.7)
+ // City blocks
+ const colors=[
+  new BABYLON.Color3(0.42,0.45,0.5),
+  new BABYLON.Color3(0.58,0.52,0.43),
+  new BABYLON.Color3(0.32,0.39,0.44),
+  new BABYLON.Color3(0.65,0.65,0.62),
+  new BABYLON.Color3(0.34,0.35,0.39)
  ];
+ let seed=42;
+ function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647;}
 
- let seed=10;
- function random() {
-   seed=(seed*9301+49297)%233280;
-   return seed/233280;
- }
+ for(let x=-95;x<=95;x+=25){
+  for(let z=-95;z<=95;z+=25){
+   if(Math.abs(x)<16||Math.abs(z)<16||
+      Math.abs(x-48)<15||Math.abs(z-48)<15)continue;
 
- for(let x=-70;x<=70;x+=18) {
-   for(let z=-70;z<=70;z+=18) {
-     if(Math.abs(x)<17 || Math.abs(z)<17 ||
-        (Math.abs(x-35)<12) || (Math.abs(z-35)<12)) continue;
+   const w=13+rnd()*4;
+   const d=13+rnd()*4;
+   const h=12+rnd()*30;
+   const bm=mat("building"+x+"_"+z,colors[Math.floor(rnd()*colors.length)]);
+   const building=box("building",w,h,d,x,h/2,z,bm);
+   building.receiveShadows=true;
+   shadows.addShadowCaster(building);
 
-     const h=7+random()*15;
-     const b=BABYLON.MeshBuilder.CreateBox(
-       "building",{width:10,height:h,depth:10},scene
-     );
-     b.position.set(x,h/2,z);
-     b.material=material(
-       "buildingMat"+x+"_"+z,
-       buildingColors[Math.floor(random()*buildingColors.length)]
-     );
+   // Roof structure
+   box("roof",w+0.4,0.5,d+0.4,x,h+0.15,z,concrete);
 
-     // Windows
-     for(let y=2;y<h-1;y+=3) {
-       for(let side=-1;side<=1;side+=2) {
-         const win=BABYLON.MeshBuilder.CreateBox(
-           "window",{width:1.3,height:1.5,depth:0.12},scene
-         );
-         win.position.set(x+side*2.5,y,z-5.06);
-         win.material=material(
-           "windowMat"+x+"_"+y+"_"+side,
-           new BABYLON.Color3(0.2,0.55,0.75)
-         );
-       }
-     }
+   // Rows of windows on front and sides
+   const windowMat=glass;
+   for(let y=3;y<h-1;y+=3){
+    for(let wx=-w/2+2;wx<w/2-1;wx+=3){
+     const win=box("window",1.3,1.6,0.12,x+wx,y,z-d/2-0.07,windowMat);
+     const win2=box("window",0.12,1.6,1.3,x-w/2-0.07,y,z+wx,windowMat);
+    }
    }
+  }
  }
 
  // Trees
- function tree(x,z) {
-   const trunk=BABYLON.MeshBuilder.CreateCylinder(
-     "trunk",{height:3,diameter:0.7},scene
-   );
-   trunk.position.set(x,1.5,z);
-   trunk.material=material("bark"+x+"_"+z,
-     new BABYLON.Color3(0.3,0.16,0.07));
+ function makeTree(x,z){
+  const trunk=BABYLON.MeshBuilder.CreateCylinder("trunk",{height:3.5,diameter:0.55},scene);
+  trunk.position.set(x,1.75,z);trunk.material=bark;
+  shadows.addShadowCaster(trunk);
 
-   const leaves=BABYLON.MeshBuilder.CreateSphere(
-     "leaves",{diameter:4},scene
-   );
-   leaves.position.set(x,4,z);
-   leaves.material=green;
+  const crown=BABYLON.MeshBuilder.CreateSphere("crown",{diameter:4.5,segments:8},scene);
+  crown.position.set(x,4.3,z);
+  crown.scaling.y=1.25;
+  crown.material=green;
+  shadows.addShadowCaster(crown);
  }
- for(let i=0;i<45;i++) {
-   const x=(random()-0.5)*150;
-   const z=(random()-0.5)*150;
-   if(Math.abs(x)<12 || Math.abs(z)<12) continue;
-   tree(x,z);
+ for(let i=0;i<70;i++){
+  const x=(rnd()-0.5)*210,z=(rnd()-0.5)*210;
+  if(Math.abs(x)<13||Math.abs(z)<13)continue;
+  makeTree(x,z);
+ }
+
+ // Street lights
+ const metal=mat("metal",new BABYLON.Color3(0.12,0.13,0.15),0.35);
+ for(let x=-90;x<=90;x+=30){
+  for(let side of [-1,1]){
+   const pole=BABYLON.MeshBuilder.CreateCylinder("lamp pole",{height:7,diameter:0.16},scene);
+   pole.position.set(x,3.5,side*11);
+   pole.material=metal;
+   const lamp=box("lamp",1.2,0.15,0.45,x,7,side*11,white);
+  }
  }
 
  // Player
- const player=BABYLON.MeshBuilder.CreateCapsule(
-   "player",{height:2.3,radius:0.55},scene
- );
- player.position.set(0,1.2,-8);
+ const playerMat=mat("player suit",new BABYLON.Color3(0.035,0.12,0.55));
+ const skin=mat("skin",new BABYLON.Color3(0.72,0.46,0.29));
+ const player=BABYLON.MeshBuilder.CreateCapsule("player",{height:2.1,radius:0.43},scene);
+ player.position.set(0,1.1,-8);
  player.material=playerMat;
- player.checkCollisions=true;
+ shadows.addShadowCaster(player);
 
- const head=BABYLON.MeshBuilder.CreateSphere(
-   "head",{diameter:0.85},scene
- );
+ const head=BABYLON.MeshBuilder.CreateSphere("head",{diameter:0.75},scene);
  head.parent=player;
- head.position.y=0.75;
- head.material=material("skin",new BABYLON.Color3(0.85,0.65,0.48));
+ head.position.y=0.8;
+ head.material=skin;
+
+ // Player backpack
+ const pack=box("backpack",0.65,0.7,0.28,0,0,0,mat("pack",new BABYLON.Color3(0.8,0.15,0.05)));
+ pack.parent=player;
+ pack.position.set(0,0.05,0.43);
 
  // Cars
- function car(x,z,color) {
-   const body=BABYLON.MeshBuilder.CreateBox(
-     "carBody",{width:4, height:1.1,depth:2},scene
-   );
-   body.position.set(x,0.8,z);
-   body.material=material("carColor"+x+z,color);
-
-   const top=BABYLON.MeshBuilder.CreateBox(
-     "carTop",{width:2.2,height:0.9,depth:1.7},scene
-   );
-   top.position.set(x,1.75,z);
-   top.material=material("carTop"+x+z,
-     new BABYLON.Color3(0.15,0.2,0.25));
-
-   for(let dx of [-1.3,1.3]) {
-     for(let dz of [-0.85,0.85]) {
-       const wheel=BABYLON.MeshBuilder.CreateCylinder(
-         "wheel",{diameter:0.8,height:0.3},scene
-       );
-       wheel.rotation.z=Math.PI/2;
-       wheel.position.set(x+dx,0.45,z+dz);
-       wheel.material=material("tire"+x+z+dx+dz,
-         new BABYLON.Color3(0.03,0.03,0.03));
-     }
+ function makeCar(x,z,color){
+  const bodyMat=mat("car paint",color,0.25);
+  const body=box("car body",4.5,1,2.1,x,0.9,z,bodyMat);
+  const top=box("car cabin",2.5,1,1.8,x,1.8,z,glass);
+  const wheels=[];
+  for(let dx of [-1.4,1.4]){
+   for(let dz of [-1,1]){
+    const wheel=BABYLON.MeshBuilder.CreateCylinder("wheel",{diameter:0.85,height:0.35, tessellation:24},scene);
+    wheel.rotation.z=Math.PI/2;
+    wheel.position.set(x+dx,0.5,z+dz);
+    wheel.material=rubber;
+    wheels.push(wheel);
    }
+  }
+  shadows.addShadowCaster(body);
  }
- car(10,9,new BABYLON.Color3(0.9,0.05,0.04));
- car(-10,9,new BABYLON.Color3(0.05,0.15,0.9));
- car(25,42,new BABYLON.Color3(0.9,0.7,0.05));
+ makeCar(12,10,new BABYLON.Color3(0.75,0.025,0.02));
+ makeCar(-12,10,new BABYLON.Color3(0.025,0.1,0.65));
+ makeCar(62,55,new BABYLON.Color3(0.8,0.65,0.04));
 
- // Third person camera
- const camera=new BABYLON.FollowCamera(
-   "camera",new BABYLON.Vector3(0,5,-15),scene
- );
+ // Follow camera
+ const camera=new BABYLON.FollowCamera("camera",new BABYLON.Vector3(0,6,-18),scene);
  camera.lockedTarget=player;
- camera.radius=12;
+ camera.radius=13;
  camera.heightOffset=5;
  camera.rotationOffset=180;
- camera.cameraAcceleration=0.08;
- camera.maxCameraSpeed=10;
+ camera.cameraAcceleration=0.045;
+ camera.maxCameraSpeed=8;
  camera.attachControl(canvas,true);
  scene.activeCamera=camera;
 
- // Movement
+ // Controls
  const keys={};
- window.addEventListener("keydown",e=>{
-   keys[e.key.toLowerCase()]=true;
- });
- window.addEventListener("keyup",e=>{
-   keys[e.key.toLowerCase()]=false;
- });
+ window.addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
+ window.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
 
  scene.onBeforeRenderObservable.add(()=>{
-   const dt=engine.getDeltaTime()/16.67;
-   let moveX=0,moveZ=0;
-   if(keys["w"]||keys["arrowup"]) moveZ=1;
-   if(keys["s"]||keys["arrowdown"]) moveZ=-1;
-   if(keys["a"]||keys["arrowleft"]) moveX=-1;
-   if(keys["d"]||keys["arrowright"]) moveX=1;
-
-   const length=Math.hypot(moveX,moveZ);
-   if(length>0) {
-     moveX/=length;
-     moveZ/=length;
-     player.position.x+=moveX*0.16*dt;
-     player.position.z+=moveZ*0.16*dt;
-     player.rotation.y=Math.atan2(moveX,moveZ);
-   }
+  const dt=Math.min(engine.getDeltaTime()/16.67,2);
+  let x=0,z=0;
+  if(keys.w||keys.arrowup)z=1;
+  if(keys.s||keys.arrowdown)z=-1;
+  if(keys.a||keys.arrowleft)x=-1;
+  if(keys.d||keys.arrowright)x=1;
+  const len=Math.hypot(x,z);
+  if(len){
+   x/=len;z/=len;
+   player.position.x+=x*0.13*dt;
+   player.position.z+=z*0.13*dt;
+   player.rotation.y=Math.atan2(x,z);
+  }
+  player.position.x=BABYLON.Scalar.Clamp(player.position.x,-115,115);
+  player.position.z=BABYLON.Scalar.Clamp(player.position.z,-115,115);
  });
 
  return scene;
@@ -261,4 +246,3 @@ window.addEventListener("resize",()=>engine.resize());
 </script>
 </body>
 </html>
-
