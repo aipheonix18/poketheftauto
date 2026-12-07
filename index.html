@@ -1,248 +1,529 @@
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pokémon Theft Auto - Realistic Edition</title>
-<script src="https://cdn.babylonjs.com/babylon.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pokémon Theft Auto</title>
 <style>
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:Arial}
-#game{width:100%;height:100%;touch-action:none;display:block}
-#hud{position:absolute;top:15px;left:15px;color:white;background:#101923dd;padding:15px;border-radius:12px;line-height:1.6}
-#help{position:absolute;bottom:15px;left:15px;color:white;background:#101923dd;padding:12px;border-radius:10px;font-size:13px}
-#title{font-weight:bold;color:#ffcf40;font-size:17px}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:Arial,sans-serif}
+#game{width:100%;height:100%;display:block;touch-action:none}
+#hud{position:fixed;inset:0;color:white;pointer-events:none;text-shadow:0 2px 4px #000}
+#logo{position:absolute;top:18px;left:20px;font-size:clamp(18px,3vw,30px);font-weight:900}
+#logo span{color:#ffd34e}
+#help,#stats{position:absolute;bottom:18px;background:#101820d9;padding:13px 16px;border:1px solid #ffffff44;border-radius:10px;font-size:13px;line-height:1.6}
+#help{left:18px}
+#stats{right:18px;text-align:right}
+#speed{font-size:24px;color:#ffd34e;font-weight:bold}
+#message{position:absolute;top:17%;left:50%;transform:translateX(-50%);background:#111d;padding:12px 18px;border-radius:9px;opacity:0;transition:opacity .2s}
+#error{display:none;position:fixed;inset:0;z-index:10;background:#160f12;color:white;padding:30px;box-sizing:border-box;overflow:auto}
+#error h2{color:#ff7474}
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
 <div id="hud">
- <div id="title">POKÉMON THEFT AUTO</div>
- REALISTIC CITY EDITION<br>
- <span id="status">Explore the city</span><br>
- Creatures: 0
+  <div id="logo">POKÉMON <span>THEFT AUTO</span></div>
+  <div id="message"></div>
+  <div id="help">
+    <b>ON FOOT</b><br>W / S = Move<br>A / D = Turn<br>SHIFT = Run<br><br>
+    <b>DRIVING</b><br>W / S = Accelerate / Reverse<br>A / D = Steer<br>E = Enter / Exit car<br>Mouse = Look around
+  </div>
+  <div id="stats"><div id="speed">0 km/h</div><span id="mode">ON FOOT</span></div>
 </div>
-<div id="help">WASD / Arrow keys: Move<br>Mouse: Look around<br>Explore your city!</div>
+<div id="error"><h2>Game loading error</h2><p id="errorText"></p><p>Check your internet connection and reload the page. The game needs the Babylon.js library to load.</p></div>
 
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
 <script>
-const canvas=document.getElementById("game");
-const engine=new BABYLON.Engine(canvas,true,{antialias:true});
-const createScene=()=>{
- const scene=new BABYLON.Scene(engine);
- scene.clearColor=new BABYLON.Color4(0.55,0.72,0.85,1);
- scene.collisionsEnabled=true;
+(() => {
+  const errorBox = document.getElementById("error");
+  const fail = msg => {
+    errorBox.style.display = "block";
+    document.getElementById("errorText").textContent = String(msg);
+  };
 
- // Lighting and atmosphere
- const hemi=new BABYLON.HemisphericLight("sky",new BABYLON.Vector3(0,1,0),scene);
- hemi.intensity=0.85;
- hemi.groundColor=new BABYLON.Color3(0.25,0.25,0.3);
+  try {
+    if (!window.BABYLON) throw new Error("Babylon.js did not load. Check your internet connection.");
 
- const sun=new BABYLON.DirectionalLight("sun",new BABYLON.Vector3(-0.6,-1,0.4),scene);
- sun.position=new BABYLON.Vector3(40,80,-40);
- sun.intensity=1.1;
+    const B = BABYLON;
+    const canvas = document.getElementById("game");
+    const engine = new B.Engine(canvas, true, {
+      antialias: true,
+      adaptToDeviceRatio: true
+    });
 
- scene.fogMode=BABYLON.Scene.FOGMODE_EXP2;
- scene.fogDensity=0.002;
- scene.fogColor=new BABYLON.Color3(0.55,0.72,0.85);
+    const scene = new B.Scene(engine);
+    scene.clearColor = new B.Color4(0.54, 0.72, 0.84, 1);
+    scene.fogMode = B.Scene.FOGMODE_EXP2;
+    scene.fogColor = new B.Color3(0.54, 0.69, 0.76);
+    scene.fogDensity = 0.0015;
 
- // Shadows
- const shadows=new BABYLON.ShadowGenerator(1024,sun);
- shadows.useBlurExponentialShadowMap=true;
- shadows.blurKernel=16;
+    // Lighting
+    const sky = new B.HemisphericLight("sky", new B.Vector3(0,1,0), scene);
+    sky.intensity = 0.85;
+    sky.groundColor = new B.Color3(0.25,0.23,0.19);
 
- function mat(name,color,rough=0.8){
-  const m=new BABYLON.PBRMaterial(name,scene);
-  m.albedoColor=color;
-  m.roughness=rough;
-  return m;
- }
- const grass=mat("grass",new BABYLON.Color3(0.16,0.28,0.12));
- const asphalt=mat("asphalt",new BABYLON.Color3(0.105,0.115,0.13));
- const concrete=mat("concrete",new BABYLON.Color3(0.42,0.43,0.42));
- const white=mat("road lines",new BABYLON.Color3(0.9,0.88,0.76));
- const glass=mat("glass",new BABYLON.Color3(0.12,0.3,0.4),0.18);
- const green=mat("leaves",new BABYLON.Color3(0.055,0.2,0.075));
- const bark=mat("bark",new BABYLON.Color3(0.2,0.1,0.055));
- const rubber=mat("rubber",new BABYLON.Color3(0.025,0.025,0.03));
+    const sun = new B.DirectionalLight("sun", new B.Vector3(-0.5,-1,0.4), scene);
+    sun.position = new B.Vector3(70,100,-60);
+    sun.intensity = 1.45;
 
- // Ground
- const ground=BABYLON.MeshBuilder.CreateGround("ground",{width:240,height:240},scene);
- ground.material=grass;
- ground.receiveShadows=true;
+    const shadows = new B.ShadowGenerator(1024, sun);
+    shadows.usePercentageCloserFiltering = true;
+    shadows.bias = 0.0005;
 
- function box(name,w,h,d,x,y,z,material){
-  const m=BABYLON.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);
-  m.position.set(x,y,z);
-  m.material=material;
-  return m;
- }
-
- // Main asphalt roads
- box("main road",240,0.12,15,0,0.07,0,asphalt);
- box("cross road",15,0.12,240,0,0.07,0,asphalt);
- box("second road",240,0.12,12,0,0.07,48,asphalt);
- box("second cross road",12,0.12,240,48,0.07,0,asphalt);
-
- // Sidewalks
- for(let side of [-1,1]){
-  box("sidewalk",240,0.35,3,0,0.18,side*9,concrete);
-  box("sidewalk",3,0.35,240,side*9,0.18,0,concrete);
-  box("sidewalk",240,0.35,3,0,0.18,48+side*7.5,concrete);
-  box("sidewalk",3,0.35,240,48+side*7.5,0.18,0,concrete);
- }
-
- // Road markings
- for(let i=-110;i<110;i+=12){
-  box("lane mark",5,0.025,0.22,i,0.15,0,white);
-  box("lane mark",0.22,0.025,5,0,0.15,i,white);
- }
-
- // City blocks
- const colors=[
-  new BABYLON.Color3(0.42,0.45,0.5),
-  new BABYLON.Color3(0.58,0.52,0.43),
-  new BABYLON.Color3(0.32,0.39,0.44),
-  new BABYLON.Color3(0.65,0.65,0.62),
-  new BABYLON.Color3(0.34,0.35,0.39)
- ];
- let seed=42;
- function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647;}
-
- for(let x=-95;x<=95;x+=25){
-  for(let z=-95;z<=95;z+=25){
-   if(Math.abs(x)<16||Math.abs(z)<16||
-      Math.abs(x-48)<15||Math.abs(z-48)<15)continue;
-
-   const w=13+rnd()*4;
-   const d=13+rnd()*4;
-   const h=12+rnd()*30;
-   const bm=mat("building"+x+"_"+z,colors[Math.floor(rnd()*colors.length)]);
-   const building=box("building",w,h,d,x,h/2,z,bm);
-   building.receiveShadows=true;
-   shadows.addShadowCaster(building);
-
-   // Roof structure
-   box("roof",w+0.4,0.5,d+0.4,x,h+0.15,z,concrete);
-
-   // Rows of windows on front and sides
-   const windowMat=glass;
-   for(let y=3;y<h-1;y+=3){
-    for(let wx=-w/2+2;wx<w/2-1;wx+=3){
-     const win=box("window",1.3,1.6,0.12,x+wx,y,z-d/2-0.07,windowMat);
-     const win2=box("window",0.12,1.6,1.3,x-w/2-0.07,y,z+wx,windowMat);
+    function material(name, color, specular=0.15) {
+      const m = new B.StandardMaterial(name, scene);
+      m.diffuseColor = B.Color3.FromHexString(color);
+      m.specularColor = new B.Color3(specular,specular,specular);
+      return m;
     }
-   }
+
+    const grassMat = material("grass","#536d43",0.02);
+    const roadMat = material("asphalt","#33393d",0.08);
+    const sidewalkMat = material("sidewalk","#92928b",0.05);
+    const curbMat = material("curb","#c0bdb2",0.05);
+    const darkMat = material("dark metal","#242a2d",0.5);
+    const tireMat = material("rubber","#151719",0.02);
+    const leafMat = material("leaves","#315b39",0.02);
+    const barkMat = material("bark","#60452e",0.02);
+    const glassMat = material("glass","#183441",0.75);
+    const yellowMat = material("yellow paint","#e7bd54",0.1);
+
+    // A canvas-generated asphalt texture.
+    const roadTexture = new B.DynamicTexture("road texture",{width:512,height:512},scene,false);
+    const roadCtx = roadTexture.getContext();
+    roadCtx.fillStyle="#343a3d";
+    roadCtx.fillRect(0,0,512,512);
+    for(let i=0;i<12000;i++){
+      const shade=30+Math.random()*35;
+      roadCtx.fillStyle=`rgba(${shade},${shade+2},${shade+4},.22)`;
+      const x=Math.random()*512,y=Math.random()*512;
+      roadCtx.fillRect(x,y,1+Math.random()*2,1+Math.random()*2);
+    }
+    roadTexture.update();
+    roadTexture.uScale=5;
+    roadTexture.vScale=5;
+    roadMat.diffuseTexture=roadTexture;
+
+    // Building wall texture with rows of windows.
+    function makeBuildingMaterial(i){
+      const tex=new B.DynamicTexture("building texture "+i,{width:512,height:512},scene,false);
+      const ctx=tex.getContext();
+      const colors=["#777e83","#a29a8d","#77766d","#8d9292","#646f78"];
+      ctx.fillStyle=colors[i%colors.length];
+      ctx.fillRect(0,0,512,512);
+
+      for(let y=12;y<500;y+=56){
+        for(let x=14;x<500;x+=48){
+          ctx.fillStyle="#273c48";
+          ctx.fillRect(x,y,29,34);
+          ctx.fillStyle="rgba(172,211,224,.48)";
+          ctx.fillRect(x+3,y+3,9,27);
+          ctx.fillStyle="rgba(5,15,21,.5)";
+          ctx.fillRect(x+15,y+3,11,27);
+          ctx.fillStyle="#b8b7aa";
+          ctx.fillRect(x-2,y-3,33,3);
+        }
+      }
+      tex.update();
+      tex.uScale=1.3;
+      tex.vScale=1.3;
+      const m=new B.StandardMaterial("building material "+i,scene);
+      m.diffuseTexture=tex;
+      m.specularColor=new B.Color3(.12,.12,.12);
+      return m;
+    }
+
+    const buildingMats=[0,1,2,3,4].map(makeBuildingMaterial);
+
+    function box(name,w,h,d,x,y,z,mat,parent=null){
+      const mesh=B.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);
+      mesh.position.set(x,y,z);
+      if(mat) mesh.material=mat;
+      if(parent) mesh.parent=parent;
+      return mesh;
+    }
+
+    function shadow(mesh){
+      shadows.addShadowCaster(mesh);
+      mesh.receiveShadows=true;
+      return mesh;
+    }
+
+    // Ground
+    const ground=B.MeshBuilder.CreateGround("ground",{width:300,height:300},scene);
+    ground.position.y=-.12;
+    ground.material=grassMat;
+    ground.receiveShadows=true;
+
+    // Four wide roads in each direction.
+    const roads=[-60,-20,20,60];
+
+    roads.forEach(x=>{
+      const road=B.MeshBuilder.CreateGround("street",{width:13,height:290},scene);
+      road.position.set(x,.01,0);
+      road.material=roadMat;
+      road.receiveShadows=true;
+
+      [-1,1].forEach(side=>{
+        const walk=B.MeshBuilder.CreateGround("sidewalk",{width:2.6,height:290},scene);
+        walk.position.set(x+side*7.8,.025,0);
+        walk.material=sidewalkMat;
+
+        box("curb",.2,.17,290,x+side*6.45,.09,0,curbMat);
+      });
+
+      for(let z=-138;z<140;z+=12){
+        box("yellow lane marking",.16,.025,5.5,x,.04,z,yellowMat);
+      }
+    });
+
+    roads.forEach(z=>{
+      const road=B.MeshBuilder.CreateGround("cross street",{width:290,height:13},scene);
+      road.position.set(0,.015,z);
+      road.material=roadMat;
+
+      [-1,1].forEach(side=>{
+        const walk=B.MeshBuilder.CreateGround("sidewalk",{width:290,height:2.6},scene);
+        walk.position.set(0,.025,z+side*7.8);
+        walk.material=sidewalkMat;
+        box("curb",290,.17,.2,0,.09,z+side*6.45,curbMat);
+      });
+
+      for(let x=-138;x<140;x+=12){
+        box("yellow lane marking",5.5,.025,.16,x,.045,z,yellowMat);
+      }
+    });
+
+    // Buildings in city blocks.
+    const blockCenters=[-40,0,40];
+    blockCenters.forEach(cx=>{
+      blockCenters.forEach(cz=>{
+        for(let i=0;i<3;i++){
+          const w=9+Math.random()*5;
+          const d=9+Math.random()*5;
+          const h=14+Math.random()*29;
+          const ox=(i-1)*9+(Math.random()-.5)*2;
+          const oz=(Math.random()-.5)*12;
+          const x=cx+ox,z=cz+oz;
+
+          const building=box("city building",w,h,d,x,h/2,z,buildingMats[Math.floor(Math.random()*5)]);
+          shadow(building);
+
+          box("roof edge",w+.35,.45,d+.35,x,h+.18,z,darkMat);
+          box("roof unit",2,1.1,2,x+1,h+.8,z,darkMat);
+        }
+      });
+    });
+
+    // Trees.
+    function addTree(x,z,s=1){
+      const trunk=B.MeshBuilder.CreateCylinder("tree trunk",{height:3*s,diameter:.42*s},scene);
+      trunk.position.set(x,1.5*s,z);
+      trunk.material=barkMat;
+      shadow(trunk);
+
+      const crown=B.MeshBuilder.CreateSphere("tree leaves",{diameter:4*s,segments:10},scene);
+      crown.position.set(x,3.7*s,z);
+      crown.scaling.y=1.2;
+      crown.material=leafMat;
+      shadow(crown);
+    }
+
+    for(let x=-130;x<=130;x+=20){
+      for(let z=-130;z<=130;z+=20){
+        const closeToRoad=roads.some(r=>Math.abs(r-x)<11||Math.abs(r-z)<11);
+        if(!closeToRoad && Math.random()>.32) addTree(x,z,.75+Math.random()*.4);
+      }
+    }
+
+    // Streetlights.
+    const lampMat=new B.StandardMaterial("lamp light",scene);
+    lampMat.emissiveColor=new B.Color3(1,.75,.35);
+
+    roads.forEach(r=>{
+      for(let p=-120;p<=120;p+=40){
+        [[r+9,p],[r-9,p],[p,r+9],[p,r-9]].forEach(([x,z])=>{
+          const pole=B.MeshBuilder.CreateCylinder("lamp pole",{height:5.8,diameter:.12},scene);
+          pole.position.set(x,2.9,z);
+          pole.material=darkMat;
+
+          box("lamp arm",.9,.09,.09,x-.35,5.65,z,darkMat);
+
+          const bulb=B.MeshBuilder.CreateSphere("lamp bulb",{diameter:.28},scene);
+          bulb.position.set(x-.75,5.52,z);
+          bulb.material=lampMat;
+        });
+      }
+    });
+
+    // Vehicle creator.
+    function createCar(name,x,z,color,rotation=0){
+      const root=new B.TransformNode(name,scene);
+      root.position.set(x,0,z);
+      root.rotation.y=rotation;
+
+      const paint=new B.StandardMaterial(name+" paint",scene);
+      paint.diffuseColor=B.Color3.FromHexString(color);
+      paint.specularColor=new B.Color3(.8,.8,.8);
+      paint.specularPower=90;
+
+      const body=box("car body",2.25,.72,4.3,0,1,0,paint,root);
+      shadow(body);
+      box("car hood",2.1,.16,1.1,0,1.4,1.32,paint,root);
+      box("car cabin",1.75,.82,2.0,0,1.72,-.28,glassMat,root);
+      box("car roof",1.73,.12,1.6,0,2.17,-.28,paint,root);
+      box("front bumper",2.2,.18,.18,0,.72,2.17,darkMat,root);
+      box("rear bumper",2.2,.18,.18,0,.72,-2.17,darkMat,root);
+
+      const headMat=new B.StandardMaterial("headlights",scene);
+      headMat.emissiveColor=new B.Color3(1,.9,.65);
+      const tailMat=new B.StandardMaterial("tail lights",scene);
+      tailMat.emissiveColor=new B.Color3(.85,.025,.015);
+
+      [-.78,.78].forEach(side=>{
+        box("headlight",.38,.18,.04,side,1.16,2.2,headMat,root);
+        box("tail light",.38,.18,.04,side,1.16,-2.2,tailMat,root);
+      });
+
+      const wheels=[];
+      [-1,1].forEach(side=>{
+        [-1.35,1.35].forEach(zp=>{
+          const wheel=B.MeshBuilder.CreateCylinder("rubber tyre",{
+            height:.34,diameter:.84,tessellation:20
+          },scene);
+          wheel.rotation.z=Math.PI/2;
+          wheel.position.set(side*1.12,.58,zp);
+          wheel.parent=root;
+          wheel.material=tireMat;
+          wheels.push(wheel);
+
+          const hub=B.MeshBuilder.CreateCylinder("wheel hub",{
+            height:.36,diameter:.4,tessellation:16
+          },scene);
+          hub.rotation.z=Math.PI/2;
+          hub.position.set(side*1.12,.58,zp);
+          hub.parent=root;
+          hub.material=darkMat;
+        });
+      });
+
+      root.metadata={wheels:wheels};
+      return root;
+    }
+
+    // Parked traffic.
+    const cars=[];
+    const carColors=["#c52f27","#d5d5d0","#245b78","#d0a02d","#354047","#47764e"];
+
+    for(let i=0;i<12;i++){
+      const r=roads[i%roads.length];
+      const side=i%2===0?1:-1;
+      const along=-105+Math.floor(i/2)*35;
+      const x=i%4<2?r+side*4.5:along;
+      const z=i%4<2?along:r+side*4.5;
+      const rot=i%4<2?0:Math.PI/2;
+      cars.push(createCar("parked car",x,z,carColors[i%carColors.length],rot));
+    }
+
+    const playerCar=createCar("your sports car",4,3,"#c51e20",0);
+    cars.push(playerCar);
+
+    // Player character.
+    const player=new B.TransformNode("player",scene);
+    player.position.set(0,0,-1);
+
+    const shirt=material("player jacket","#344e67");
+    const pants=material("player trousers","#20262e");
+    const skin=material("skin","#b98160");
+
+    const torso=B.MeshBuilder.CreateCylinder("player body",{
+      height:1.3,diameter:.72
+    },scene);
+    torso.position.y=1.25;
+    torso.parent=player;
+    torso.material=shirt;
+    shadow(torso);
+
+    const head=B.MeshBuilder.CreateSphere("player head",{
+      diameter:.55,segments:16
+    },scene);
+    head.position.y=2.17;
+    head.parent=player;
+    head.material=skin;
+
+    const leftLeg=B.MeshBuilder.CreateCylinder("left leg",{
+      height:.8,diameter:.23
+    },scene);
+    leftLeg.position.set(-.19,.45,0);
+    leftLeg.parent=player;
+    leftLeg.material=pants;
+
+    const rightLeg=B.MeshBuilder.CreateCylinder("right leg",{
+      height:.8,diameter:.23
+    },scene);
+    rightLeg.position.set(.19,.45,0);
+    rightLeg.parent=player;
+    rightLeg.material=pants;
+
+    // Camera.
+    const camera=new B.ArcRotateCamera(
+      "third person camera",
+      -Math.PI/2,1.12,13,
+      new B.Vector3(0,1.4,-1),scene
+    );
+    camera.attachControl(canvas,true);
+    camera.lowerRadiusLimit=6;
+    camera.upperRadiusLimit=22;
+    camera.lowerBetaLimit=.55;
+    camera.upperBetaLimit=1.42;
+    camera.wheelPrecision=45;
+    camera.panningSensibility=0;
+
+    // Game controls.
+    const keys={};
+    let inCar=false;
+    let activeCar=null;
+    let carSpeed=0;
+    let walkTime=0;
+    let noticeTime=0;
+
+    window.addEventListener("keydown",e=>{
+      const k=e.key.toLowerCase();
+      keys[k]=true;
+      if(["w","a","s","d"," "].includes(k)) e.preventDefault();
+      if(k==="e"&&!e.repeat) toggleCar();
+    });
+
+    window.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+    window.addEventListener("blur",()=>Object.keys(keys).forEach(k=>keys[k]=false));
+
+    function notify(text){
+      const el=document.getElementById("message");
+      el.textContent=text;
+      el.style.opacity=1;
+      noticeTime=2;
+    }
+
+    function toggleCar(){
+      if(inCar){
+        const angle=activeCar.rotation.y;
+        player.position.set(
+          activeCar.position.x+Math.cos(angle)*2.5,
+          0,
+          activeCar.position.z-Math.sin(angle)*2.5
+        );
+        player.rotation.y=angle;
+        player.setEnabled(true);
+        activeCar=null;
+        inCar=false;
+        carSpeed=0;
+        notify("You left the car");
+        return;
+      }
+
+      let nearest=null;
+      let distance=5.5;
+
+      cars.forEach(car=>{
+        const d=B.Vector3.Distance(player.position,car.position);
+        if(d<distance){distance=d;nearest=car;}
+      });
+
+      if(nearest){
+        activeCar=nearest;
+        inCar=true;
+        player.setEnabled(false);
+        carSpeed=0;
+        notify("Car entered! Drive!");
+      }else{
+        notify("Move closer to a car first");
+      }
+    }
+
+    // Game loop.
+    let last=performance.now();
+
+    engine.runRenderLoop(()=>{
+      const now=performance.now();
+      const dt=Math.min((now-last)/1000,.04);
+      last=now;
+
+      if(!inCar){
+        const move=(keys.w?1:0)-(keys.s?1:0);
+        const turn=(keys.d?1:0)-(keys.a?1:0);
+
+        player.rotation.y+=turn*2.2*dt;
+
+        const speed=keys.shift?10:6.8;
+        const forward=new B.Vector3(
+          Math.sin(player.rotation.y),0,
+          Math.cos(player.rotation.y)
+        );
+
+        player.position.addInPlace(forward.scale(move*speed*dt));
+        player.position.x=B.Scalar.Clamp(player.position.x,-140,140);
+        player.position.z=B.Scalar.Clamp(player.position.z,-140,140);
+
+        if(move!==0){
+          walkTime+=dt*10;
+          leftLeg.rotation.x=Math.sin(walkTime)*.48;
+          rightLeg.rotation.x=-Math.sin(walkTime)*.48;
+        }else{
+          leftLeg.rotation.x*=.8;
+          rightLeg.rotation.x*=.8;
+        }
+
+        camera.target.copyFrom(
+          player.position.add(new B.Vector3(0,1.4,0))
+        );
+
+        document.getElementById("speed").textContent="0 km/h";
+        document.getElementById("mode").textContent="ON FOOT";
+      }else{
+        const throttle=(keys.w?1:0)-(keys.s?1:0);
+        const steer=(keys.d?1:0)-(keys.a?1:0);
+
+        carSpeed+=throttle*18*dt;
+        carSpeed*=Math.pow(.985,dt*60);
+        carSpeed=B.Scalar.Clamp(carSpeed,-12,34);
+
+        activeCar.rotation.y+=
+          steer*(.9+Math.min(Math.abs(carSpeed)/15,1.2))*dt*
+          (carSpeed<0?-1:1);
+
+        const forward=new B.Vector3(
+          Math.sin(activeCar.rotation.y),0,
+          Math.cos(activeCar.rotation.y)
+        );
+
+        activeCar.position.addInPlace(forward.scale(carSpeed*dt));
+        activeCar.position.x=B.Scalar.Clamp(activeCar.position.x,-140,140);
+        activeCar.position.z=B.Scalar.Clamp(activeCar.position.z,-140,140);
+
+        camera.target.copyFrom(
+          activeCar.position.add(new B.Vector3(0,1.6,0))
+        );
+
+        document.getElementById("speed").textContent=
+          Math.round(Math.abs(carSpeed)*3.6)+" km/h";
+        document.getElementById("mode").textContent="DRIVING";
+      }
+
+      if(noticeTime>0){
+        noticeTime-=dt;
+        if(noticeTime<=0) document.getElementById("message").style.opacity=0;
+      }
+
+      scene.render();
+    });
+
+    window.addEventListener("resize",()=>engine.resize());
+  } catch(err) {
+    console.error(err);
+    fail(err && err.stack ? err.stack : err);
   }
- }
-
- // Trees
- function makeTree(x,z){
-  const trunk=BABYLON.MeshBuilder.CreateCylinder("trunk",{height:3.5,diameter:0.55},scene);
-  trunk.position.set(x,1.75,z);trunk.material=bark;
-  shadows.addShadowCaster(trunk);
-
-  const crown=BABYLON.MeshBuilder.CreateSphere("crown",{diameter:4.5,segments:8},scene);
-  crown.position.set(x,4.3,z);
-  crown.scaling.y=1.25;
-  crown.material=green;
-  shadows.addShadowCaster(crown);
- }
- for(let i=0;i<70;i++){
-  const x=(rnd()-0.5)*210,z=(rnd()-0.5)*210;
-  if(Math.abs(x)<13||Math.abs(z)<13)continue;
-  makeTree(x,z);
- }
-
- // Street lights
- const metal=mat("metal",new BABYLON.Color3(0.12,0.13,0.15),0.35);
- for(let x=-90;x<=90;x+=30){
-  for(let side of [-1,1]){
-   const pole=BABYLON.MeshBuilder.CreateCylinder("lamp pole",{height:7,diameter:0.16},scene);
-   pole.position.set(x,3.5,side*11);
-   pole.material=metal;
-   const lamp=box("lamp",1.2,0.15,0.45,x,7,side*11,white);
-  }
- }
-
- // Player
- const playerMat=mat("player suit",new BABYLON.Color3(0.035,0.12,0.55));
- const skin=mat("skin",new BABYLON.Color3(0.72,0.46,0.29));
- const player=BABYLON.MeshBuilder.CreateCapsule("player",{height:2.1,radius:0.43},scene);
- player.position.set(0,1.1,-8);
- player.material=playerMat;
- shadows.addShadowCaster(player);
-
- const head=BABYLON.MeshBuilder.CreateSphere("head",{diameter:0.75},scene);
- head.parent=player;
- head.position.y=0.8;
- head.material=skin;
-
- // Player backpack
- const pack=box("backpack",0.65,0.7,0.28,0,0,0,mat("pack",new BABYLON.Color3(0.8,0.15,0.05)));
- pack.parent=player;
- pack.position.set(0,0.05,0.43);
-
- // Cars
- function makeCar(x,z,color){
-  const bodyMat=mat("car paint",color,0.25);
-  const body=box("car body",4.5,1,2.1,x,0.9,z,bodyMat);
-  const top=box("car cabin",2.5,1,1.8,x,1.8,z,glass);
-  const wheels=[];
-  for(let dx of [-1.4,1.4]){
-   for(let dz of [-1,1]){
-    const wheel=BABYLON.MeshBuilder.CreateCylinder("wheel",{diameter:0.85,height:0.35, tessellation:24},scene);
-    wheel.rotation.z=Math.PI/2;
-    wheel.position.set(x+dx,0.5,z+dz);
-    wheel.material=rubber;
-    wheels.push(wheel);
-   }
-  }
-  shadows.addShadowCaster(body);
- }
- makeCar(12,10,new BABYLON.Color3(0.75,0.025,0.02));
- makeCar(-12,10,new BABYLON.Color3(0.025,0.1,0.65));
- makeCar(62,55,new BABYLON.Color3(0.8,0.65,0.04));
-
- // Follow camera
- const camera=new BABYLON.FollowCamera("camera",new BABYLON.Vector3(0,6,-18),scene);
- camera.lockedTarget=player;
- camera.radius=13;
- camera.heightOffset=5;
- camera.rotationOffset=180;
- camera.cameraAcceleration=0.045;
- camera.maxCameraSpeed=8;
- camera.attachControl(canvas,true);
- scene.activeCamera=camera;
-
- // Controls
- const keys={};
- window.addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
- window.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
-
- scene.onBeforeRenderObservable.add(()=>{
-  const dt=Math.min(engine.getDeltaTime()/16.67,2);
-  let x=0,z=0;
-  if(keys.w||keys.arrowup)z=1;
-  if(keys.s||keys.arrowdown)z=-1;
-  if(keys.a||keys.arrowleft)x=-1;
-  if(keys.d||keys.arrowright)x=1;
-  const len=Math.hypot(x,z);
-  if(len){
-   x/=len;z/=len;
-   player.position.x+=x*0.13*dt;
-   player.position.z+=z*0.13*dt;
-   player.rotation.y=Math.atan2(x,z);
-  }
-  player.position.x=BABYLON.Scalar.Clamp(player.position.x,-115,115);
-  player.position.z=BABYLON.Scalar.Clamp(player.position.z,-115,115);
- });
-
- return scene;
-};
-
-const scene=createScene();
-engine.runRenderLoop(()=>scene.render());
-window.addEventListener("resize",()=>engine.resize());
+})();
 </script>
 </body>
 </html>
