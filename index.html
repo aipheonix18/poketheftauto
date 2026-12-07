@@ -237,18 +237,19 @@ visual.parent=parent;visual.scaling.setAll(scale);
 return visual;
 }catch(e){console.warn("External model unavailable:",e);}
 }
-const carModel=await loadModel(
+// Load external models without blocking the game
+loadModel(
 "a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922.glb",
 playerCar,2.25
-);
-if(carModel)playerCar.getChildMeshes().forEach(m=>{
-if(!m.isDescendantOf(carModel))m.isVisible=false;
-});
-const humanModel=await loadModel(
+).catch(console.warn);
+
+loadModel(
 "66a66d41a30b6a5bd779dc4ee29fdd227531e837ae01ad8a8e3ba9b9f8fb3c6b.glb",
 player,1
-);
-if(humanModel)[torso,head,...legs].forEach(m=>m.isVisible=false);
+).catch(console.warn);
+
+// Start the game immediately
+document.getElementById("loading").style.display="none";
 
 // Camera
 const camera=new B.ArcRotateCamera("camera",-Math.PI/2,1.12,13,
